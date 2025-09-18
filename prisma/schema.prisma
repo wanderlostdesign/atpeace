@@ -1,0 +1,249 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  role          String    @default("CUSTOMER")
+  funeralHomeId String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  funeralHome   FuneralHome? @relation(fields: [funeralHomeId], references: [id])
+  arrangements  Arrangement[]
+  sentMessages  Message[] @relation("MessageSender")
+  receivedMessages Message[] @relation("MessageRecipient")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model FuneralHome {
+  id        String   @id @default(cuid())
+  name      String
+  address   String
+  phone     String?
+  email     String?
+  website   String?
+  branding  String?  // Store custom branding settings as JSON string
+  settings  String?  // Store general settings as JSON string
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users        User[]
+  arrangements Arrangement[]
+  inventory    InventoryItem[]
+}
+
+model Arrangement {
+  id             String            @id @default(cuid())
+  customerId     String
+  funeralHomeId  String
+  serviceType    String
+  status         String            @default("PENDING")
+  details        String            // Store arrangement details as JSON string
+  documents      String            // Store document URLs as comma-separated string
+  paymentStatus  String            @default("PENDING")
+  totalAmount    Decimal           @default(0)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  customer     User           @relation(fields: [customerId], references: [id])
+  funeralHome  FuneralHome    @relation(fields: [funeralHomeId], references: [id])
+  services     Service[]
+  memorialPage MemorialPage?
+  invoices     Invoice[]
+  supplierOrders SupplierOrder[]
+}
+
+model Service {
+  id           String      @id @default(cuid())
+  arrangementId String
+  type         String
+  date         DateTime
+  location     String
+  description  String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  arrangement Arrangement @relation(fields: [arrangementId], references: [id], onDelete: Cascade)
+}
+
+model MemorialPage {
+  id                String   @id @default(cuid())
+  arrangementId     String   @unique
+  title             String
+  slug              String   @unique
+  content           String?  // Memorial page content
+  photos            String   // Store photo URLs as comma-separated string
+  guestbookEntries  String?  // Store guestbook entries as JSON string
+  isPublic          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  arrangement Arrangement @relation(fields: [arrangementId], references: [id], onDelete: Cascade)
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  arrangementId String
+  stripeId      String?       @unique
+  amount        Decimal
+  status        String        @default("PENDING")
+  dueDate       DateTime?
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  arrangement Arrangement @relation(fields: [arrangementId], references: [id], onDelete: Cascade)
+}
+
+model InventoryItem {
+  id           String           @id @default(cuid())
+  funeralHomeId String
+  name         String
+  category     String
+  description  String?
+  price        Decimal
+  stock        Int              @default(0)
+  isActive     Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  funeralHome FuneralHome @relation(fields: [funeralHomeId], references: [id], onDelete: Cascade)
+}
+
+model Message {
+  id          String   @id @default(cuid())
+  senderId    String
+  recipientId String
+  subject     String
+  body        String   // Message body
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  sender    User @relation("MessageSender", fields: [senderId], references: [id])
+  recipient User @relation("MessageRecipient", fields: [recipientId], references: [id])
+}
+
+model Supplier {
+  id          String   @id @default(cuid())
+  name        String
+  type        String   // FLORAL, CASKET, CATERING, TRANSPORTATION, etc.
+  contactName String
+  email       String
+  phone       String
+  address     String
+  website     String?
+  apiEndpoint String?  // For automated ordering
+  apiKey      String?  // Encrypted API credentials
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products    SupplierProduct[]
+  orders      SupplierOrder[]
+}
+
+model SupplierProduct {
+  id          String   @id @default(cuid())
+  supplierId  String
+  name        String
+  category    String
+  description String?
+  price       Decimal
+  sku         String?
+  imageUrl    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  orderItems SupplierOrderItem[]
+}
+
+model SupplierOrder {
+  id            String   @id @default(cuid())
+  supplierId    String
+  arrangementId String
+  status        String   @default("PENDING") // PENDING, CONFIRMED, SHIPPED, DELIVERED, CANCELLED
+  totalAmount   Decimal
+  orderDate     DateTime @default(now())
+  deliveryDate  DateTime?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  supplier   Supplier           @relation(fields: [supplierId], references: [id])
+  arrangement Arrangement       @relation(fields: [arrangementId], references: [id])
+  items      SupplierOrderItem[]
+}
+
+model SupplierOrderItem {
+  id               String          @id @default(cuid())
+  orderId          String
+  productId        String
+  quantity         Int
+  unitPrice        Decimal
+  totalPrice       Decimal
+  specialRequests  String?
+  createdAt        DateTime        @default(now())
+
+  order   SupplierOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product SupplierProduct @relation(fields: [productId], references: [id])
+}
+
+// Enums are handled as strings in SQLite
+// UserRole: CUSTOMER, STAFF, ADMIN
+// ServiceType: TRADITIONAL_FUNERAL, MEMORIAL_SERVICE, CREMATION, GRAVESIDE_SERVICE, CELEBRATION_OF_LIFE, PRIVATE_VIEWING
+// ArrangementStatus: PENDING, IN_PROGRESS, COMPLETED, CANCELLED
+// PaymentStatus: PENDING, PAID, PARTIAL, REFUNDED, FAILED
+// InvoiceStatus: PENDING, PAID, OVERDUE, CANCELLED
+// InventoryCategory: CASKET, URN, FLOWERS, STATIONERY, TRANSPORTATION, VENUE, CATERING, MUSIC, PHOTOGRAPHY, VIDEOGRAPHY, OTHER
